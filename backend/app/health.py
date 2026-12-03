@@ -50,8 +50,15 @@ def _tool(name: str) -> dict:
 
 async def _role_check(role: str) -> dict:
     """Gọi thật một yêu cầu nhỏ tới vai: trả ứng viên nào đã phục vụ và các ứng viên bị bỏ qua/lỗi."""
+    from .external import broker
     from .llm.client import LLMClient
 
+    first = next((c for c in settings.candidates(role) if not c["skip"]), None)
+    if first and settings.is_mcp(first["base_url"]):
+        # Không thử gọi thật: lượt đó sẽ treo chờ người dùng mở Claude. Chỉ báo Claude có đang nghe hay không.
+        if broker.status()["listening"]:
+            return {"ok": True, "served_by": f"{first['connection']} (Claude đang nghe qua MCP)", "skipped": []}
+        return {"ok": False, "error": "Chưa thấy Claude kết nối qua MCP: mở Claude và nhờ làm Giám đốc Studio AI."}
     try:
         r = await LLMClient().chat(role, [{"role": "user", "content": "Trả lời đúng một chữ: ok"}], max_tokens=300)
         return {"ok": True, "served_by": f"{r.get('connection')}/{r.get('model')}", "skipped": r.get("failed", [])}

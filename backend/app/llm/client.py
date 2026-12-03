@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .. import context, settings
+from .. import context, external, settings
 
 # Model local chỉ nạp được một cái một lúc (12 GB VRAM) nên các lời gọi tới máy này đi qua một khoá. Cloud thì không cần.
 _local_lock = asyncio.Lock()
@@ -45,6 +45,14 @@ class LLMClient:
             if c["skip"]:
                 failed.append(f"{tag}: bỏ qua ({c['skip']})")
                 continue
+            if settings.is_mcp(c["base_url"]):
+                # Claude gói Pro: không gọi mạng, xếp hàng chờ Claude trả lời qua MCP. Không tính token/chi phí vì không qua API.
+                try:
+                    msg = await external.broker.ask(role, messages, tools, context.job_id_var.get())
+                except external.ExternalTimeout as e:
+                    failed.append(f"{tag}: {e}")
+                    continue
+                return {"model": c["model"], "message": msg, "usage": None, "connection": c["connection"], "failed": failed}
             body: dict = {"model": c["model"], "messages": messages, "max_tokens": max_tokens, "stream": False}
             if "anthropic.com" not in c["base_url"]:
                 body["temperature"] = 0.2   # Claude mới có thể từ chối tham số này nên không gửi cho Anthropic

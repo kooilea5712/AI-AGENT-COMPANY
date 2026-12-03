@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, gitops, health, prompts, settings, staff
+from . import config, external, gitops, health, prompts, settings, staff
 from .db import DB
 from .jobs import machine
 from .llm.client import LLMClient
@@ -405,6 +405,44 @@ def get_staff():
     return {"staff": out}
 
 
+# ---------------- cầu nối Claude gói Pro (mcp_server/studio_mcp.py gọi vào) ----------------
+def _external_item(r: dict | None, full: bool = False) -> dict:
+    return {"request": r and {"id": r["id"], "role": r["role"], "job_id": r["job_id"], "text": external.render(r, full)}}
+
+
+@app.get("/external/status")
+async def external_status():
+    return external.broker.status()
+
+
+@app.get("/external/next")
+async def external_next(wait: float = 0, request_id: str = "", full: bool = False):
+    """Lượt model đang chờ Claude trả lời (long-poll tối đa 60 giây). request_id: xem lại một lượt cụ thể."""
+    if request_id:
+        r = external.broker.pending.get(request_id)
+        if not r:
+            raise HTTPException(404, "Lượt này không còn chờ (đã trả lời hoặc job đã dừng)")
+        return _external_item(r, full)
+    return _external_item(await external.broker.take(max(0.0, min(wait, 60.0))), full)
+
+
+class ExternalReply(BaseModel):
+    request_id: str
+    content: str = ""
+    tool_calls: list[dict] | None = None
+
+
+@app.post("/external/reply")
+async def external_reply(body: ExternalReply):
+    try:
+        external.broker.reply(body.request_id, body.content, body.tool_calls)
+    except KeyError:
+        raise HTTPException(404, "Lượt này không còn chờ (đã trả lời hoặc job đã dừng)")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return {"ok": True}
+
+
 # ---------------- cài đặt ----------------
 class SettingsPatch(BaseModel):
     connections: dict | None = None
@@ -424,6 +462,13 @@ PRESETS = [
     {"id": "auto", "label": "Tự động: máy có model local thì dùng local, không thì Claude (mặc định)",
      "note": "Giám đốc: Opus. Việc khác: Ollama trước (miễn phí), thiếu Ollama thì Sonnet/Haiku. Không dùng OmniRoute.",
      "roles": {r: [[c["connection"], c["model"]] for c in lst] for r, lst in settings.default_roles().items()}},
+    {"id": "pro", "label": "Claude gói Pro làm Giám đốc (không API): việc còn lại chạy trên máy",
+     "note": "Giám đốc và thiết kế testcase do Claude của bạn trả lời qua MCP; Kỹ sư, media, chạy test dùng Ollama. Cần mở Claude khi job chạy.",
+     "roles": {"director": [["claude-pro", "claude-pro"]], "qa_author": [["claude-pro", "claude-pro"]], "engineer": [["ollama", "studio-gemma4-12b"]],
+               "media": [["ollama", "studio-gemma4-12b"]], "qa_runner": [["ollama", "studio-qwen3-4b"]], "vision": [["ollama", "studio-gemma4-12b"]]}},
+    {"id": "pro-all", "label": "Mọi vai dùng Claude gói Pro (không API, không cần Ollama)",
+     "note": "Claude của bạn làm tất cả qua MCP. Rất tốn hạn mức gói Pro, chỉ hợp job nhỏ.",
+     "roles": {r: [["claude-pro", "claude-pro"]] for r in settings.ROLES}},
     {"id": "claude", "label": "Claude làm Giám đốc + Kiểm định",
      "note": "Opus: Giám đốc. Sonnet: thiết kế testcase. Haiku: chạy testcase. Kỹ sư dùng Ollama, thiếu thì Sonnet.",
      "roles": {"director": [["anthropic", settings.OPUS]], "qa_author": [["anthropic", settings.SONNET]], "qa_runner": [["anthropic", settings.HAIKU]]}},
@@ -453,6 +498,7 @@ def get_settings():
     s["presets"] = PRESETS
     s["provider_templates"] = PROVIDER_TEMPLATES
     s["data_file"] = str(settings.SETTINGS_FILE)
+    s["mcp"] = {"python": str(config.ROOT / "backend" / ".venv" / "Scripts" / "python.exe"), "script": str(config.ROOT / "mcp_server" / "studio_mcp.py")}
     return s
 
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, JobRow, Person } from "./api";
+import { api, ExternalStatus, JobRow, Person } from "./api";
 import JobView, { Attach } from "./JobView";
 import SettingsPage from "./Settings";
 import System from "./System";
@@ -15,6 +15,7 @@ export default function App() {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [info, setInfo] = useState<{ staff: Person[] } | null>(null);
   const [offline, setOffline] = useState(false);
+  const [ext, setExt] = useState<ExternalStatus | null>(null);
   const [creating, setCreating] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string; job: string }[]>([]);
   const [theme, setTheme] = useTheme();
@@ -35,6 +36,7 @@ export default function App() {
       setJobs(rows);
     }).catch(() => setOffline(true));
     api.staff().then(setInfo).catch(() => {});
+    api.external().then(setExt).catch(() => setExt(null));
   };
   useEffect(() => { refresh(); const t = setInterval(refresh, 3000); return () => clearInterval(t); }, []);
   useEffect(() => { try { sel ? localStorage.setItem("sel", sel) : localStorage.removeItem("sel"); } catch { /* bỏ qua */ } }, [sel]);
@@ -69,9 +71,16 @@ export default function App() {
       </aside>
       <div className="content">
         {offline && <div className="banner">Mất kết nối tới backend. Đang thử lại…</div>}
+        {ext && ext.pending.length > 0 && (
+          <div className="banner warn">
+            {ext.listening ? "Claude (gói Pro) đang xử lý" : "Đang chờ Claude (gói Pro)"}: {ext.pending.length} lượt
+            {ext.pending[0].job_id && <> · <a href="#" onClick={(e) => { e.preventDefault(); open(ext.pending[0].job_id!); }}>xem job</a></>}
+            {!ext.listening && <>. Mở Claude và nhắn: <b>“Làm Giám đốc Studio AI, xử lý các lượt đang chờ.”</b> (cách kết nối: mục Cài đặt)</>}
+          </div>
+        )}
         {page === "jobs" && noClaude && (
           <div className="banner warn">Giám đốc chưa dùng Claude Opus vì chưa có khoá API; đang dùng model dự phòng: <b>{director?.models.find((m) => !m.includes("bỏ qua")) ?? "không có"}</b>.{" "}
-            <a href="#" onClick={(e) => { e.preventDefault(); setPage("settings"); }}>Nhập khoá trong Cài đặt</a></div>
+            <a href="#" onClick={(e) => { e.preventDefault(); setPage("settings"); }}>Nhập khoá hoặc chọn “Claude gói Pro” trong Cài đặt</a></div>
         )}
         {page === "jobs" && (
           <div className="cols">

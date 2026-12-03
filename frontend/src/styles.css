@@ -121,3 +121,4 @@ button.cost { cursor:pointer; font:inherit; font-size:12px; }
 .tierrow select, .tierrow input { margin-top:2px; }
 pre.code { font:12px/1.5 Consolas, 'Cascadia Mono', monospace; }
 button.danger { color:var(--bad); border-color:var(--bad); margin-left:auto; }
+pre.cmd { white-space:pre-wrap; word-break:break-all; user-select:all; border:1px solid currentColor; border-radius:6px; padding:8px; }

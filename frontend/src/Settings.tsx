@@ -3,6 +3,23 @@ import { api, Cand, Settings as S } from "./api";
 
 type TestRes = { ok: boolean; served_by?: string; skipped?: string[]; error?: string };
 
+function McpHelp({ mcp }: { mcp: S["mcp"] }) {
+  const cmd = `claude mcp add --scope user studio -- "${mcp.python}" "${mcp.script}"`;
+  const desktop = JSON.stringify({ mcpServers: { studio: { command: mcp.python, args: [mcp.script] } } }, null, 2);
+  return (
+    <div className="muted small">
+      Không dùng API key, tính vào hạn mức gói Pro. Vai nào chọn nhà cung cấp này sẽ <b>chờ Claude của bạn</b> trả lời, nên cần mở Claude khi job chạy.
+      <details><summary>Kết nối Claude với Studio AI (làm một lần)</summary>
+        <p>Claude Code: chạy lệnh sau trong PowerShell rồi mở phiên mới:</p>
+        <pre className="cmd">{cmd}</pre>
+        <p>Hoặc Claude Desktop: Settings → Developer → Edit Config, thêm đoạn sau rồi khởi động lại Claude:</p>
+        <pre className="cmd">{desktop}</pre>
+        <p>Sau đó nhắn Claude: <b>“Làm Giám đốc Studio AI, xử lý các lượt đang chờ.”</b></p>
+      </details>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const [s, setS] = useState<S | null>(null);
   const [roles, setRoles] = useState<Record<string, Cand[]>>({});
@@ -86,10 +103,10 @@ export default function SettingsPage() {
               <b>{c.label}</b>
               <label className="small"><input type="checkbox" checked={conn[k]?.enabled ?? true} onChange={(e) => setConn({ ...conn, [k]: { ...conn[k], enabled: e.target.checked } })} /> bật</label>
             </div>
-            <div className="row">
+            {!c.is_mcp && <div className="row">
               <input className="grow" value={conn[k]?.base_url ?? ""} onChange={(e) => setConn({ ...conn, [k]: { ...conn[k], base_url: e.target.value } })} placeholder="Base URL (OpenAI-compatible)" />
-            </div>
-            {c.needs_key ? (
+            </div>}
+            {c.is_mcp ? <McpHelp mcp={s.mcp} /> : c.needs_key ? (
               <div className="row">
                 <input className="grow" type="password" autoComplete="off" value={keys[k] ?? ""} onChange={(e) => { setKeys({ ...keys, [k]: e.target.value }); setClear({ ...clear, [k]: false }); }}
                   placeholder={c.has_key ? `Đã có khoá (${c.key_hint}); nhập khoá mới để thay` : "Dán khoá API vào đây"} />

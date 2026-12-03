@@ -36,6 +36,11 @@ def _local(url: str) -> bool:
     return (urlparse(url).hostname or "") in ("localhost", "127.0.0.1", "::1")
 
 
+def is_mcp(url: str) -> bool:
+    """Kết nối không phải HTTP: lượt gọi model được Claude (gói Pro) trả lời qua MCP, xem external.py."""
+    return url.startswith("mcp://")
+
+
 def default_roles() -> dict:
     """Chuỗi model mặc định: ưu tiên model trên máy (miễn phí), máy không chạy được local thì tự rơi sang Claude.
     Riêng Giám đốc đứng đầu là Opus (vai quyết định chất lượng cả job); chưa có khoá thì mới dùng model trên máy.
@@ -57,6 +62,7 @@ def default_roles() -> dict:
 
 def defaults() -> dict:
     conns = {
+        "claude-pro": {"label": "Claude gói Pro (qua MCP, không cần API key)", "base_url": "mcp://claude", "api_key": "", "enabled": True},
         "anthropic": {"label": "Anthropic (Claude API)", "base_url": "https://api.anthropic.com/v1", "api_key": "", "enabled": True},
         "ollama": {"label": "Ollama (model chạy trên máy này)", "base_url": config.OLLAMA_URL.rstrip("/") + "/v1", "api_key": "", "enabled": True},
         "omniroute": {"label": "OmniRoute (tuỳ chọn: cổng nhiều nhà cung cấp)", "base_url": config.OMNIROUTE_URL.rstrip("/") + "/v1", "api_key": "", "enabled": False},
@@ -174,7 +180,8 @@ def public(s: dict | None = None) -> dict:
         k = c.pop("api_key", "") or ""
         c["has_key"] = bool(k)
         c["key_hint"] = ("…" + k[-4:]) if len(k) >= 8 else ""
-        c["needs_key"] = not _local(c.get("base_url", ""))
+        c["is_mcp"] = is_mcp(c.get("base_url", ""))
+        c["needs_key"] = not (c["is_mcp"] or _local(c.get("base_url", "")))
     return s
 
 
@@ -197,7 +204,7 @@ def candidates(role: str, s: dict | None = None, tier: str | None = None) -> lis
             item["skip"] = "kết nối không tồn tại"
         elif not c.get("enabled", True):
             item["skip"] = "kết nối đang tắt"
-        elif not _local(item["base_url"]) and not item["api_key"]:
+        elif not (is_mcp(item["base_url"]) or _local(item["base_url"])) and not item["api_key"]:
             item["skip"] = "chưa nhập khoá API"
         out.append(item)
     return out

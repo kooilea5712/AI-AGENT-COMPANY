@@ -30,11 +30,13 @@ export type Person = {
 };
 export type Commit = { ts: number; repo: string; hash: string; message: string; files: number };
 export type GitInfo = { workspace: string | null; branch: string | null; commits: Commit[]; job_repo: { hash: string; subject: string; ts: number; changed: string }[]; workspace_repo: { hash: string; subject: string; ts: number; changed: string }[] };
-export type Conn = { label: string; base_url: string; enabled: boolean; has_key: boolean; key_hint: string; needs_key: boolean };
+export type Conn = { label: string; base_url: string; enabled: boolean; has_key: boolean; key_hint: string; needs_key: boolean; is_mcp?: boolean };
 export type Cand = { connection: string; model: string };
+export type ExternalStatus = { pending: { id: string; role: string; job_id: string | null; waiting_seconds: number; delivered: boolean }[]; listening: boolean };
 export type Settings = {
   connections: Record<string, Conn>; roles: Record<string, Cand[]>; roles_meta: Record<string, { label: string; hint: string }>;
   provider_templates: { name: string; label: string; base_url: string }[];
+  mcp: { python: string; script: string };
   presets: { id: string; label: string; note: string; roles: Record<string, [string, string][]> }[];
   owner_approves_brief: boolean; autopilot: boolean; autopilot_retries: number; sandbox_mode: "docker" | "local"; data_file: string;
   default_tier: "full" | "economy"; job_budget_usd: number; downgrade: Record<string, string>; prices: Record<string, { in: number; out: number }>;
@@ -96,6 +98,7 @@ export const api = {
   setBudget: (id: string, usd: number | null) => req<Usage>(`/jobs/${id}/budget`, json("PUT", { usd })),
   retry: (id: string, text: string, files: File[]) => form(`/jobs/${id}/retry`, text, files),
   health: (deep: boolean) => req<any>(`/health${deep ? "?deep=true" : ""}`),
+  external: () => req<ExternalStatus>("/external/status"),
   settings: () => req<Settings>("/settings"),
   saveSettings: (patch: unknown) => req<Settings>("/settings", json("PUT", patch)),
   testRole: (role: string) => req<{ ok: boolean; served_by?: string; skipped?: string[]; error?: string }>("/settings/test", json("POST", { role })),

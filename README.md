@@ -59,6 +59,21 @@ Nếu bạn đã từng bấm "Lưu thay đổi" trước đây thì chuỗi mod
 - Thêm nhà cung cấp OpenAI-compatible khác (OpenRouter, LM Studio...) ngay trong Cài đặt. Nút "Thử" gọi thật từng vai và cho biết ứng viên nào đã phục vụ.
 - OmniRoute: mặc định cắt yêu cầu sau 15 giây (lỗi 504) và giá trị toàn cục không chỉnh được. Chỉnh thật: dashboard > Providers > Ollama > sửa kết nối `ollama-local` > **Max Queue Wait (ms)** = 120000.
 
+## Dùng gói Claude Pro, không cần API key (qua MCP)
+
+Chiều kết nối là **Claude gọi vào Studio AI**: app không thể tự gọi gói Pro. Vai nào chọn nhà cung cấp **Claude gói Pro** thì mỗi lượt sẽ xếp hàng chờ; Claude của bạn lấy ra qua MCP server `mcp_server/studio_mcp.py`, trả lời, và job đi tiếp. Không gọi `api.anthropic.com`, không tốn tiền API, nhưng tính vào hạn mức gói Pro.
+
+1. Cài thư viện (một lần): `backend\.venv\Scripts\python -m pip install -r backend\requirements.txt`
+2. Cài đặt > Chọn nhanh > **Claude gói Pro làm Giám đốc** (Giám đốc + thiết kế testcase qua Pro, việc còn lại chạy Ollama) hoặc **Mọi vai dùng Claude gói Pro**.
+3. Đăng ký MCP server với Claude (một lần). Trang Cài đặt, mục nhà cung cấp "Claude gói Pro" hiện sẵn đúng đường dẫn máy bạn, cho cả hai cách:
+   - Claude Code: `claude mcp add --scope user studio -- "<repo>\backend\.venv\Scripts\python.exe" "<repo>\mcp_server\studio_mcp.py"`
+   - Claude Desktop: Settings > Developer > Edit Config, thêm mục `studio` vào `mcpServers`, rồi khởi động lại Claude.
+4. Mở Studio AI, tạo job, rồi nhắn Claude: **"Làm Giám đốc Studio AI, xử lý các lượt đang chờ."** Giao diện hiện banner khi có lượt đang chờ.
+
+Qua MCP, Claude còn xem được job, đọc file, tạo job và gửi hướng dẫn sửa khi job bị chặn.
+
+Giới hạn: Claude phải đang mở và đang làm vòng lặp này thì job mới chạy (không tự chạy qua đêm như API); lâu không có trả lời (6 giờ) thì job dừng, bấm Tiếp tục. Nhận lượt rồi bỏ dở thì 10 phút sau được giao lại. Ảnh không được chuyển qua cầu nối nên vai Mắt nên để model local. Số token của phần chạy qua Pro không đếm được trong app.
+
 ## Mức đầu tư và chi phí
 
 - **Mức đầu tư theo job** (chọn khi tạo job; mặc định đặt ở Cài đặt): **Quan trọng** dùng đúng model đã cấu hình (Giám đốc = Opus). **Tiết kiệm** hạ mọi model Claude một bậc theo
@@ -121,6 +136,8 @@ backend/app/jobs/machine.py  máy trạng thái: duyệt brief, chia task, thự
 backend/app/planning.py      kiểm tra plan.json và testcases.json bằng code
 backend/app/gitops.py        Git: nhánh riêng, commit bắt buộc, chặn thư mục nguy hiểm
 backend/app/main.py          API FastAPI + SSE
+backend/app/external.py      hàng chờ lượt model cho Claude gói Pro
+mcp_server/studio_mcp.py     MCP server (stdio) để Claude làm Giám đốc
 prompts/*.md                 prompt từng vai, nạp lúc chạy (sửa file là có hiệu lực ngay)
 frontend/  electron/  docker/sandbox/  ollama/*.Modelfile
 ```
