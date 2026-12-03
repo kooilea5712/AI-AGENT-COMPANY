@@ -135,7 +135,12 @@ class JobTools:
     def write_file(self, path: str, content: str) -> str:
         p = self._safe(path, write=True)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(content, encoding="utf-8")
+        # Không để Python trên Windows tự đổi sang CRLF (script, .env sẽ sai trong sandbox Linux). File đã dùng CRLF thì giữ
+        # nguyên kiểu đó để không đổi cả file trong project của chủ; .bat/.cmd mới thì cần CRLF.
+        text = content.replace("\r\n", "\n")
+        if (b"\r\n" in p.read_bytes()) if p.is_file() else (p.suffix.lower() in (".bat", ".cmd")):
+            text = text.replace("\n", "\r\n")
+        p.write_bytes(text.encode("utf-8"))
         return f"Đã ghi {len(content)} ký tự vào {path}"
 
     def list_dir(self, path: str = ".") -> str:

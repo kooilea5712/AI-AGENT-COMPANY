@@ -161,6 +161,16 @@ def test_tools_per_role_are_minimal():
     assert "craft" in names("media") and "craft" not in names("engineer") and "craft" not in names("qa_runner")
 
 
+def test_write_file_line_endings(tmp_path):
+    t = JobTools(tmp_path)
+    written = lambda name, text: (t.write_file(name, text), (tmp_path / name).read_bytes())[1]
+    assert written(".env.example", "AI_API_KEY=\nA=1\n") == b"AI_API_KEY=\nA=1\n"       # Windows không được đổi sang CRLF
+    assert written("a.sh", "echo 1\r\necho 2\r\n") == b"echo 1\necho 2\n"
+    assert written("run.bat", "@echo off\necho 1\n") == b"@echo off\r\necho 1\r\n"
+    (tmp_path / "cu.txt").write_bytes(b"x\r\ny\r\n")                                    # file CRLF có sẵn của chủ: giữ kiểu
+    assert written("cu.txt", "x\nz\n") == b"x\r\nz\r\n"
+
+
 def test_write_scopes(tmp_path):
     job = tmp_path / "job"; ws = tmp_path / "ws"
     job.mkdir(); ws.mkdir()
