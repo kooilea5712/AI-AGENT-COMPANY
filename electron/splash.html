@@ -14,7 +14,7 @@
 <div id="list"></div><div id="err"></div>
 <div id="btns"><button class="p" onclick="studio.retry()">Thử lại</button><button onclick="studio.openLogs()">Mở nhật ký</button><button onclick="studio.quit()">Thoát</button></div>
 <script>
- const NAMES={docker:"Docker Desktop (sandbox)",ollama:"Ollama (model local)",omniroute:"OmniRoute (cổng model)",backend:"Backend + giao diện",ui:"Mở giao diện"};
+ const NAMES={docker:"Docker Desktop (sandbox)",ollama:"Ollama (model local)",omniroute:"OmniRoute (tuỳ chọn)",backend:"Backend + giao diện",ui:"Mở giao diện"};
  const ICON={work:"◐",ok:"●",warn:"▲",skip:"–"};
  const list=document.getElementById("list");
  for(const k of Object.keys(NAMES)){const d=document.createElement("div");d.className="row";d.id="r-"+k;d.innerHTML='<span class="ic">○</span><span class="nm">'+NAMES[k]+'</span><span class="dt"></span>';list.appendChild(d);}

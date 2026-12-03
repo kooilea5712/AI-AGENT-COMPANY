@@ -1,5 +1,5 @@
 // Vỏ Electron của Studio AI.
-// Việc của nó: khi mở thì tự bật các dịch vụ cần thiết theo thứ tự (Docker Desktop, Ollama, OmniRoute, backend),
+// Việc của nó: khi mở thì tự bật các dịch vụ theo thứ tự (Docker Desktop, Ollama, OmniRoute nếu có vai dùng, backend),
 // đợi từng cái sẵn sàng rồi mở giao diện; khi đóng thì tắt đúng những gì NÓ đã bật (không đụng dịch vụ đã chạy sẵn).
 // Giao diện web (frontend/dist) do backend phục vụ ở cổng 8000, nên không cần Vite hay Node dev server.
 const { app, BrowserWindow, ipcMain, shell, Menu } = require("electron");
@@ -96,27 +96,55 @@ async function ensureDocker() {
   status("docker", "warn", "Docker còn đang khởi động; job dùng sandbox sẽ chạy được khi nó xong");
 }
 
+// Cài đặt người dùng (~/.studio-ai/settings.json) cho biết có cần bật dịch vụ nào. Chưa có file = mặc định:
+// dùng Ollama nếu máy có, không dùng OmniRoute.
+function userSettings() {
+  try {
+    const dir = process.env.STUDIO_DATA_DIR || path.join(os.homedir(), ".studio-ai");
+    return JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
+  } catch { return {}; }
+}
+function omnirouteNeeded() {
+  const s = userSettings();
+  return s.connections?.omniroute?.enabled === true &&
+    Object.values(s.roles || {}).some((chain) => chain.some((c) => c.connection === "omniroute"));
+}
+
+// Ollama và OmniRoute KHÔNG bắt buộc: thiếu thì mỗi vai tự chuyển sang nhà cung cấp kế tiếp (vd. Claude).
+// Vì vậy mọi lỗi ở đây chỉ cảnh báo, không chặn app mở.
 async function ensureOllama() {
+  if (userSettings().connections?.ollama?.enabled === false) return status("ollama", "skip", "đã tắt trong Cài đặt");
   if (await ping(OLLAMA_URL + "/api/tags")) return status("ollama", "ok", "đã chạy sẵn");
-  status("ollama", "work", "đang bật…");
   const exe = which("ollama") || path.join(process.env.LOCALAPPDATA || "", "Programs", "Ollama", "ollama.exe");
-  if (!fs.existsSync(exe)) throw new Error("Không tìm thấy Ollama. Hãy cài Ollama trước.");
-  started.ollama = spawn(exe, ["serve"], { windowsHide: true, stdio: "ignore", env: freshEnv() });
-  started.ollama.on("exit", (c) => log(`ollama thoát: ${c}`));
-  await waitFor(OLLAMA_URL + "/api/tags", 40, "Ollama");
-  status("ollama", "ok", "đã bật");
+  if (!fs.existsSync(exe)) return status("ollama", "skip", "máy không cài: dùng nhà cung cấp cloud");
+  status("ollama", "work", "đang bật…");
+  try {
+    started.ollama = spawn(exe, ["serve"], { windowsHide: true, stdio: "ignore", env: freshEnv() });
+    started.ollama.on("exit", (c) => log(`ollama thoát: ${c}`));
+    started.ollama.on("error", (e) => log(`ollama lỗi: ${e}`));
+    await waitFor(OLLAMA_URL + "/api/tags", 40, "Ollama");
+    status("ollama", "ok", "đã bật");
+  } catch (e) {
+    status("ollama", "warn", "không bật được: dùng nhà cung cấp cloud");
+  }
 }
 
 async function ensureOmniroute() {
+  if (!omnirouteNeeded()) return status("omniroute", "skip", "không vai nào dùng");
   if (await ping(OMNIROUTE_URL + "/api/health")) return status("omniroute", "ok", "đã chạy sẵn");
   status("omniroute", "work", "đang bật…");
-  // Mặc định OmniRoute nghe 0.0.0.0 không khoá: ép loopback để người khác trong LAN không tiêu quota của bạn.
-  const env = freshEnv({ OMNIROUTE_SERVER_HOST: "127.0.0.1" });
-  const r = spawnSync("cmd", ["/c", "omniroute", "serve", "--daemon", "--no-open"], { env, windowsHide: true, encoding: "utf8", timeout: 60000 });
-  log(`omniroute serve: exit=${r.status} ${(r.stdout || "").slice(-200)}`);
-  started.omniroute = true;
-  await waitFor(OMNIROUTE_URL + "/api/health", 60, "OmniRoute");
-  status("omniroute", "ok", "đã bật");
+  try {
+    // Mặc định OmniRoute nghe 0.0.0.0 không khoá: ép loopback để người khác trong LAN không tiêu quota của bạn.
+    const env = freshEnv({ OMNIROUTE_SERVER_HOST: "127.0.0.1" });
+    const r = spawnSync("cmd", ["/c", "omniroute", "serve", "--daemon", "--no-open"], { env, windowsHide: true, encoding: "utf8", timeout: 60000 });
+    log(`omniroute serve: exit=${r.status} ${(r.stdout || "").slice(-200)}`);
+    if (r.status !== 0) throw new Error("omniroute không chạy được");
+    started.omniroute = true;
+    await waitFor(OMNIROUTE_URL + "/api/health", 60, "OmniRoute");
+    status("omniroute", "ok", "đã bật");
+  } catch (e) {
+    status("omniroute", "warn", "không bật được: bỏ qua");
+  }
 }
 
 async function ensureBackend() {
@@ -142,7 +170,7 @@ async function startAll() {
   if (!ROOT) throw new Error("Không tìm thấy thư mục dự án Studio AI (cần backend/app/main.py). Đặt biến STUDIO_ROOT hoặc file studio-root.txt cạnh exe.");
   log(`ROOT=${ROOT}`);
   status("docker", "work", "kiểm tra…");
-  // Ollama, OmniRoute, backend phải tuần tự (backend gọi hai cái kia); Docker chạy song song vì chậm và không chặn.
+  // Ollama/OmniRoute (tuỳ chọn) rồi tới backend (bắt buộc); Docker chạy song song vì chậm và không chặn.
   const dockerP = ensureDocker().catch((e) => status("docker", "warn", String(e.message || e)));
   await ensureOllama();
   await ensureOmniroute();

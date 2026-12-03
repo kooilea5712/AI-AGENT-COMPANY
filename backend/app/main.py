@@ -421,17 +421,28 @@ class SettingsPatch(BaseModel):
 
 # Bộ cấu hình dựng sẵn cho các tình huống hay gặp: có Claude API, laptop không có Ollama, chỉ chạy máy.
 PRESETS = [
-    {"id": "claude", "label": "Claude làm Giám đốc + Kiểm định (khuyên dùng)",
-     "note": "Opus: Giám đốc. Sonnet: thiết kế testcase. Haiku: chạy testcase. Model con dùng OmniRoute/Ollama.",
-     "roles": {"director": [["anthropic", settings.OPUS], ["omniroute", "brain"], ["ollama", "studio-gemma4-12b"]],
-               "qa_author": [["anthropic", settings.SONNET], ["omniroute", "brain"]],
-               "qa_runner": [["anthropic", settings.HAIKU], ["omniroute", "fast"]]}},
-    {"id": "claude-all", "label": "Toàn bộ dùng Claude (laptop không có Ollama)", "note": "Không cần Ollama. Tốn quota API hơn.",
+    {"id": "auto", "label": "Tự động: máy có model local thì dùng local, không thì Claude (mặc định)",
+     "note": "Giám đốc: Opus. Việc khác: Ollama trước (miễn phí), thiếu Ollama thì Sonnet/Haiku. Không dùng OmniRoute.",
+     "roles": {r: [[c["connection"], c["model"]] for c in lst] for r, lst in settings.default_roles().items()}},
+    {"id": "claude", "label": "Claude làm Giám đốc + Kiểm định",
+     "note": "Opus: Giám đốc. Sonnet: thiết kế testcase. Haiku: chạy testcase. Kỹ sư dùng Ollama, thiếu thì Sonnet.",
+     "roles": {"director": [["anthropic", settings.OPUS]], "qa_author": [["anthropic", settings.SONNET]], "qa_runner": [["anthropic", settings.HAIKU]]}},
+    {"id": "claude-all", "label": "Toàn bộ dùng Claude (laptop không chạy được local)", "note": "Không cần Ollama. Tốn quota API hơn.",
      "roles": {"director": [["anthropic", settings.OPUS]], "engineer": [["anthropic", settings.SONNET]], "media": [["anthropic", settings.SONNET]],
                "qa_author": [["anthropic", settings.SONNET]], "qa_runner": [["anthropic", settings.HAIKU]], "vision": [["anthropic", settings.SONNET]]}},
     {"id": "local", "label": "Chỉ dùng model trên máy (Ollama)", "note": "Miễn phí, chạy offline, chất lượng thấp hơn.",
      "roles": {r: [["ollama", m]] for r, m in {"director": "studio-gemma4-12b", "engineer": "studio-gemma4-12b", "media": "studio-gemma4-12b",
                                                "qa_author": "studio-gemma4-12b", "qa_runner": "studio-qwen3-4b", "vision": "studio-gemma4-12b"}.items()}},
+]
+
+# Mẫu nhà cung cấp tương thích OpenAI để thêm nhanh trong Cài đặt. Chỉ điền địa chỉ; tên model và khoá do bạn nhập
+# (tên model đổi liên tục nên không viết sẵn). Model nào gọi tool kém sẽ làm hỏng vai Kỹ sư: bấm "Thử" trước khi dùng.
+PROVIDER_TEMPLATES = [
+    {"name": "deepseek", "label": "DeepSeek", "base_url": "https://api.deepseek.com"},
+    {"name": "openrouter", "label": "OpenRouter", "base_url": "https://openrouter.ai/api/v1"},
+    {"name": "gemini", "label": "Google Gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai"},
+    {"name": "groq", "label": "Groq", "base_url": "https://api.groq.com/openai/v1"},
+    {"name": "mistral", "label": "Mistral", "base_url": "https://api.mistral.ai/v1"},
 ]
 
 
@@ -440,6 +451,7 @@ def get_settings():
     s = settings.public()
     s["roles_meta"] = dict(settings.ROLES)
     s["presets"] = PRESETS
+    s["provider_templates"] = PROVIDER_TEMPLATES
     s["data_file"] = str(settings.SETTINGS_FILE)
     return s
 

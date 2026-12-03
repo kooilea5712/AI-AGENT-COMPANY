@@ -99,7 +99,11 @@ export default function SettingsPage() {
             ) : <div className="muted small">Chạy trên máy này, không cần khoá.</div>}
           </div>
         ))}
-        <details><summary>Thêm nhà cung cấp OpenAI-compatible khác</summary>
+        <details open><summary>Thêm nhà cung cấp OpenAI-compatible khác (DeepSeek, OpenRouter, Gemini...)</summary>
+          <div className="chips" style={{ marginBottom: 8 }}>
+            {s.provider_templates.filter((t) => !s.connections[t.name]).map((t) => <button key={t.name} onClick={() => setNewConn(t)}>+ {t.label}</button>)}
+          </div>
+          <p className="muted small">Bấm mẫu để điền địa chỉ, rồi “Thêm”, dán khoá API vào kết nối mới, bấm “Lưu thay đổi”. Sau đó chọn nhà cung cấp này ở “Model theo vai” và nhập tên model (xem trên trang của hãng), rồi bấm “Thử”.</p>
           <div className="row">
             <input placeholder="tên (vd. openrouter)" value={newConn.name} onChange={(e) => setNewConn({ ...newConn, name: e.target.value })} />
             <input placeholder="nhãn hiển thị" value={newConn.label} onChange={(e) => setNewConn({ ...newConn, label: e.target.value })} />

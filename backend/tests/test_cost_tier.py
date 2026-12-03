@@ -33,9 +33,9 @@ def test_economy_tier_downgrades_claude_only():
     full = {r: [c["model"] for c in settings.candidates(r, tier="full")] for r in ("director", "qa_author", "qa_runner")}
     eco = {r: [c["model"] for c in settings.candidates(r, tier="economy")] for r in ("director", "qa_author", "qa_runner")}
     assert full["director"][0] == "claude-opus-5-5" and eco["director"][0] == "claude-sonnet-5-5"      # Opus -> Sonnet
-    assert full["qa_author"][0] == "claude-sonnet-5-5" and eco["qa_author"][0] == "claude-haiku-5-5"    # Sonnet -> Haiku
-    assert eco["qa_runner"][0] == "claude-haiku-5-5"                                                    # Haiku không có bậc thấp hơn: giữ
-    assert full["director"][1:] == eco["director"][1:]                                                  # OmniRoute/Ollama giữ nguyên
+    assert full["qa_author"][1] == "claude-sonnet-5-5" and eco["qa_author"][1] == "claude-haiku-5-5"    # Sonnet -> Haiku (ứng viên dự phòng)
+    assert eco["qa_runner"][1] == "claude-haiku-5-5"                                                    # Haiku không có bậc thấp hơn: giữ
+    assert full["director"][1:] == eco["director"][1:] and full["qa_author"][0] == eco["qa_author"][0]  # model trên máy giữ nguyên
 
 
 def test_downgrade_table_is_editable_and_tier_comes_from_context():
@@ -91,7 +91,7 @@ async def test_unpriced_paid_model_is_flagged_not_invented_and_local_is_free(orc
     await LLMClient().chat("director", [{"role": "user", "content": "hi"}])
     c = orch.job_cost(jid)
     assert c["cost"] == 0 and c["unpriced_calls"] == 1 and c["by_model"][0]["priced"] == 0     # biết là chưa tính được, không bịa giá
-    settings.update({"connections": {"anthropic": {"enabled": False}}})                         # lượt sau rơi xuống OmniRoute (local)
+    settings.update({"connections": {"anthropic": {"enabled": False}}})                         # lượt sau rơi xuống Ollama (trên máy)
     await LLMClient().chat("director", [{"role": "user", "content": "hi"}])
     c = orch.job_cost(jid)
     assert c["calls"] == 2 and c["cost"] == 0 and c["unpriced_calls"] == 1                      # local tính 0 và không bị coi là "chưa có giá"

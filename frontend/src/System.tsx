@@ -18,7 +18,7 @@ export default function System() {
       <div className="row between"><h2>Hệ thống</h2><button onClick={load}>Kiểm tra lại</button></div>
       <div className="card"><h3>Dịch vụ</h3>
         <p>{mark(h.ollama.ok)} Ollama <span className="muted">{h.ollama.ok ? `${h.ollama.models.length} model: ${h.ollama.models.join(", ")}` : `không có (${h.ollama.error}). Không sao nếu bạn dùng Claude/OmniRoute.`}</span></p>
-        <p>{mark(h.omniroute.ok)} OmniRoute <span className="muted">{h.omniroute.ok ? "đang chạy" : "không chạy"}</span></p>
+        <p>{mark(h.omniroute.ok)} OmniRoute <span className="muted">{h.omniroute.ok ? "đang chạy" : "không chạy (tuỳ chọn, không cần nếu không vai nào dùng)"}</span></p>
         {sb && <p>{mark(sb.ok)} Sandbox <b>{sb.mode}</b> <span className="muted">{sb.ok ? (sb.image ? `image ${sb.image}, mạng: ${sb.network}` : sb.note) : sb.error}</span></p>}
         {h.artcraft && <p>{mark(h.artcraft.vectorcraft && h.artcraft.pdfcraft)} ArtCraft <span className="muted">VectorCraft {h.artcraft.vectorcraft ? "có" : "thiếu"}, PdfCraft {h.artcraft.pdfcraft ? "có" : "thiếu"}</span></p>}
       </div>

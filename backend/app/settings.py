@@ -36,33 +36,35 @@ def _local(url: str) -> bool:
     return (urlparse(url).hostname or "") in ("localhost", "127.0.0.1", "::1")
 
 
-def defaults() -> dict:
-    direct = config.LLM_MODE == "direct"
+def default_roles() -> dict:
+    """Chuỗi model mặc định: ưu tiên model trên máy (miễn phí), máy không chạy được local thì tự rơi sang Claude.
+    Riêng Giám đốc đứng đầu là Opus (vai quyết định chất lượng cả job); chưa có khoá thì mới dùng model trên máy.
+    OmniRoute không nằm trong mặc định: chỉ là tuỳ chọn, thêm vào chuỗi trong Cài đặt nếu muốn."""
     dm = config.DIRECT_MODELS
-    conns = {
-        "anthropic": {"label": "Anthropic (Claude API)", "base_url": "https://api.anthropic.com/v1", "api_key": "", "enabled": True},
-        "omniroute": {"label": "OmniRoute (cổng nhiều nhà cung cấp)", "base_url": config.OMNIROUTE_URL.rstrip("/") + "/v1", "api_key": "", "enabled": not direct},
-        "ollama": {"label": "Ollama (model chạy trên máy này)", "base_url": config.OLLAMA_URL.rstrip("/") + "/v1", "api_key": "", "enabled": True},
+
+    def local_then(combo: str, claude: str) -> list[dict]:
+        return [{"connection": "ollama", "model": dm[combo]}, {"connection": "anthropic", "model": claude}]
+
+    return {
+        "director": [{"connection": "anthropic", "model": OPUS}, {"connection": "ollama", "model": dm["brain"]}],
+        "engineer": local_then("coder", SONNET),
+        "media": local_then("coder", SONNET),
+        "qa_author": local_then("brain", SONNET),
+        "qa_runner": local_then("fast", HAIKU),
+        "vision": local_then("vision", SONNET),
     }
 
-    def chain(claude: str | None, combo: str, local: str) -> list[dict]:
-        out = []
-        if claude:
-            out.append({"connection": "anthropic", "model": claude})
-        out.append({"connection": "omniroute", "model": combo})
-        out.append({"connection": "ollama", "model": local})
-        return out
+
+def defaults() -> dict:
+    conns = {
+        "anthropic": {"label": "Anthropic (Claude API)", "base_url": "https://api.anthropic.com/v1", "api_key": "", "enabled": True},
+        "ollama": {"label": "Ollama (model chạy trên máy này)", "base_url": config.OLLAMA_URL.rstrip("/") + "/v1", "api_key": "", "enabled": True},
+        "omniroute": {"label": "OmniRoute (tuỳ chọn: cổng nhiều nhà cung cấp)", "base_url": config.OMNIROUTE_URL.rstrip("/") + "/v1", "api_key": "", "enabled": False},
+    }
 
     return {
         "connections": conns,
-        "roles": {
-            "director": chain(OPUS, "brain", dm["brain"]),
-            "engineer": chain(None, "coder", dm["coder"]),
-            "media": chain(None, "coder", dm["coder"]),
-            "qa_author": chain(SONNET, "brain", dm["brain"]),
-            "qa_runner": chain(HAIKU, "fast", dm["fast"]),
-            "vision": chain(None, "vision", dm["vision"]),
-        },
+        "roles": default_roles(),
         "owner_approves_brief": False,       # False: Giám đốc tự chốt brief; chủ chỉ xem kết quả cuối
         # Tự chạy: Giám đốc không hỏi lại (tự chọn mặc định), job bị chặn thì tự thử lại vài lần, tự chấp nhận bàn giao
         # (chủ vẫn phản hồi được sau đó). Tắt đi thì mọi chỗ dừng đều chờ chủ như cũ.

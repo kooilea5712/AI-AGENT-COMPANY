@@ -32,10 +32,10 @@ def seen(monkeypatch):
 
 async def test_anthropic_without_key_is_skipped_then_fallback_serves(seen):
     calls, post = seen
-    post.script = [resp(model="brain-combo")]
+    post.script = [resp(model="local")]
     r = await LLMClient().chat("director", [{"role": "user", "content": "hi"}])
-    assert r["connection"] == "omniroute" and "chưa nhập khoá API" in " ".join(r["failed"])
-    assert len(calls) == 1 and "20128" in calls[0][0]                    # không hề gọi Anthropic khi chưa có khoá
+    assert r["connection"] == "ollama" and "chưa nhập khoá API" in " ".join(r["failed"])
+    assert len(calls) == 1 and "11434" in calls[0][0]                    # không hề gọi Anthropic khi chưa có khoá; Giám đốc rơi về model trên máy
 
 
 async def test_director_uses_claude_opus_when_key_present(seen):
@@ -52,18 +52,42 @@ async def test_director_uses_claude_opus_when_key_present(seen):
 async def test_falls_through_errors_to_next_candidate(seen):
     calls, post = seen
     settings.update({"connections": {"anthropic": {"api_key": "sk-ant-test-0000"}}})
-    post.script = [resp(429), httpx.ConnectError("không kết nối được"), resp(content="từ ollama")]
+    post.script = [resp(429), resp(content="từ ollama")]
     r = await LLMClient().chat("director", [{"role": "user", "content": "hi"}])
     assert r["connection"] == "ollama" and r["message"]["content"] == "từ ollama"
-    assert any("HTTP 429" in f for f in r["failed"]) and any("ConnectError" in f for f in r["failed"])
+    assert any("HTTP 429" in f for f in r["failed"])
 
 
 async def test_all_failed_reports_every_reason(seen):
     calls, post = seen
-    post.script = [resp(500), resp(500)]
+    post.script = [resp(500)]
     with pytest.raises(AllFailed) as e:
         await LLMClient().chat("director", [{"role": "user", "content": "hi"}])
-    assert "anthropic" in str(e.value) and "omniroute" in str(e.value) and "ollama" in str(e.value)
+    assert "anthropic" in str(e.value) and "ollama" in str(e.value) and "omniroute" not in str(e.value)
+
+
+@pytest.mark.parametrize("role,claude", [("engineer", "SONNET"), ("media", "SONNET"), ("qa_author", "SONNET"), ("qa_runner", "HAIKU"), ("vision", "SONNET")])
+async def test_default_chain_falls_back_to_claude_when_ollama_is_missing(seen, role, claude):
+    """Laptop không có Ollama: KHÔNG cần chỉnh gì, mỗi vai tự rơi sang Claude (Sonnet, riêng chạy testcase là Haiku)."""
+    calls, post = seen
+    settings.update({"connections": {"anthropic": {"api_key": "sk-ant-test-0000"}}})
+    post.script = [httpx.ConnectError("máy không có Ollama"), resp(content="từ claude")]
+    r = await LLMClient().chat(role, [{"role": "user", "content": "hi"}])
+    assert r["connection"] == "anthropic" and calls[1][1]["model"] == getattr(settings, claude)
+
+
+async def test_default_chain_uses_free_local_first_for_workers(seen):
+    calls, post = seen
+    settings.update({"connections": {"anthropic": {"api_key": "sk-ant-test-0000"}}})
+    post.script = [resp(content="local")]
+    r = await LLMClient().chat("engineer", [{"role": "user", "content": "hi"}])
+    assert r["connection"] == "ollama" and len(calls) == 1               # máy chạy được local thì không tốn tiền Claude
+
+
+def test_omniroute_is_optional_by_default():
+    s = settings.load()
+    assert s["connections"]["omniroute"]["enabled"] is False
+    assert not any(c["connection"] == "omniroute" for chain in s["roles"].values() for c in chain)
 
 
 async def test_laptop_without_ollama_cloud_only(seen):

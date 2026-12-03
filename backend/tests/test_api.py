@@ -121,7 +121,10 @@ def test_settings_roundtrip_hides_keys_and_presets(client):
     c, _ = client
     s = c.get("/settings").json()
     assert s["roles"]["director"][0] == {"connection": "anthropic", "model": "claude-opus-5-5"}    # mặc định: Opus làm Giám đốc
-    assert s["roles"]["qa_author"][0]["model"] == "claude-sonnet-5-5" and s["roles"]["qa_runner"][0]["model"] == "claude-haiku-5-5"
+    assert s["roles"]["qa_author"][1]["model"] == "claude-sonnet-5-5" and s["roles"]["qa_runner"][1]["model"] == "claude-haiku-5-5"
+    assert {t["name"] for t in s["provider_templates"]} >= {"deepseek", "openrouter", "gemini"}
+    auto = next(p for p in s["presets"] if p["id"] == "auto")
+    assert auto["roles"]["director"][0][0] == "anthropic" and auto["roles"]["engineer"][0][0] == "ollama"
     r = c.put("/settings", json={"connections": {"anthropic": {"api_key": "sk-ant-SECRET-1234"}}, "owner_approves_brief": True}).json()
     assert "SECRET" not in json.dumps(r) and r["connections"]["anthropic"]["has_key"] and r["connections"]["anthropic"]["key_hint"] == "…1234"
     assert r["owner_approves_brief"] is True

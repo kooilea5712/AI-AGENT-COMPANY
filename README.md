@@ -26,7 +26,7 @@ Mọi hành động (trả lời, phản hồi, tiếp tục job dừng) đều 
 
 ## Chạy
 
-**Cách chính: mở `Studio AI.exe`** (xem "Đóng gói exe"). Nó tự bật Docker Desktop (nếu có), Ollama, OmniRoute (chỉ loopback) và backend, đợi sẵn sàng
+**Cách chính: mở `Studio AI.exe`** (xem "Đóng gói exe"). Nó tự bật Docker Desktop (nếu có), Ollama (nếu máy có), OmniRoute (chỉ khi có vai dùng, chỉ loopback) và backend, đợi sẵn sàng
 rồi mở giao diện trong cửa sổ riêng. Đóng cửa sổ thì nó tắt đúng những dịch vụ nó đã bật. Nhật ký launcher: `%APPDATA%\Studio AI\logs\`.
 
 Chạy tay (để phát triển), mỗi lệnh một cửa sổ PowerShell, từ thư mục gốc repo:
@@ -45,10 +45,13 @@ Mỗi vai có **danh sách ứng viên** theo thứ tự ưu tiên; lỗi (mạn
 
 | Vai | Mặc định |
 | --- | --- |
-| Giám đốc điều phối | Claude Opus 5.5 -> OmniRoute `brain` -> Ollama |
-| Kiểm định (thiết kế testcase) | Claude Sonnet 5.5 -> OmniRoute -> Ollama |
-| Kiểm thử viên (chạy testcase) | Claude Haiku 5.5 -> OmniRoute `fast` (model free) -> Ollama |
-| Kỹ sư phần mềm, Chuyên viên media, Mắt (vision) | OmniRoute -> Ollama |
+| Giám đốc điều phối | Claude Opus 5.5 -> Ollama |
+| Kỹ sư phần mềm, Chuyên viên media, Mắt (vision) | Ollama -> Claude Sonnet 5.5 |
+| Kiểm định (thiết kế testcase) | Ollama -> Claude Sonnet 5.5 |
+| Kiểm thử viên (chạy testcase) | Ollama -> Claude Haiku 5.5 |
+
+Máy chạy được model local thì dùng local (miễn phí); laptop không có Ollama thì tự rơi sang Claude, không phải chỉnh gì (cần khoá API). OmniRoute là tuỳ chọn, mặc định tắt; trình khởi động chỉ bật nó khi có vai dùng. DeepSeek, OpenRouter, Gemini, Groq, Mistral có mẫu thêm nhanh trong Cài đặt.
+Nếu bạn đã từng bấm "Lưu thay đổi" trước đây thì chuỗi model cũ đang được lưu và ghi đè mặc định: vào Cài đặt, mục "Chọn nhanh", áp dụng "Tự động".
 
 - **Khoá API** nhập ở Cài đặt, lưu trong `~/.studio-ai/settings.json` (NGOÀI repo, không vào Git, không hiện lại trên màn hình). Chưa nhập khoá thì ứng viên Claude bị bỏ qua và cả đội chạy bằng model dự phòng; banner trên trang Công việc báo điều này.
 - **Laptop không có Ollama:** chọn preset "Toàn bộ dùng Claude", hoặc tắt kết nối Ollama; ứng viên lỗi vốn tự bị bỏ qua.
